@@ -6,11 +6,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -65,6 +67,8 @@ fun UserScreen(dbHelper: DatabasOpenHelper) {
     var email by remember { mutableStateOf("") }
 
     var expanded by remember { mutableStateOf(false) }
+
+    var editingUserId by remember { mutableStateOf<Int?>(null) }
 
     val genderOptions = listOf("Masculino", "Femenino", "Otro")
 
@@ -204,45 +208,87 @@ fun UserScreen(dbHelper: DatabasOpenHelper) {
                                 Toast.LENGTH_SHORT
                             ).show()
                         } else {
-                            val inserted = dbHelper.insertUser(
-                                name = name,
-                                lastname = lastname,
-                                age = ageNumber,
-                                gender = gender,
-                                phone = phone,
-                                email = email
-                            )
+                            if (editingUserId == null) {
+                                val inserted = dbHelper.insertUser(
+                                    name = name,
+                                    lastname = lastname,
+                                    age = ageNumber,
+                                    gender = gender,
+                                    phone = phone,
+                                    email = email
+                                )
 
-                            if (inserted) {
-                                Toast.makeText(
-                                    context,
-                                    "Usuario insertado correctamente",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                if (inserted) {
+                                    Toast.makeText(
+                                        context,
+                                        "Usuario insertado correctamente",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
 
-                                name = ""
-                                lastname = ""
-                                age = ""
-                                gender = ""
-                                phone = ""
-                                email = ""
+                                    name = ""
+                                    lastname = ""
+                                    age = ""
+                                    gender = ""
+                                    phone = ""
+                                    email = ""
 
-                                users.clear()
-                                users.addAll(dbHelper.getAllUsers())
-
+                                    users.clear()
+                                    users.addAll(dbHelper.getAllUsers())
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        "Error al insertar usuario",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             } else {
-                                Toast.makeText(
-                                    context,
-                                    "Error al insertar usuario",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                val updated = dbHelper.updateUser(
+                                    id = editingUserId!!,
+                                    name = name,
+                                    lastname = lastname,
+                                    age = ageNumber,
+                                    gender = gender,
+                                    phone = phone,
+                                    email = email
+                                )
+
+                                if (updated) {
+                                    Toast.makeText(
+                                        context,
+                                        "Usuario actualizado correctamente",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+
+                                    name = ""
+                                    lastname = ""
+                                    age = ""
+                                    gender = ""
+                                    phone = ""
+                                    email = ""
+                                    editingUserId = null
+
+                                    users.clear()
+                                    users.addAll(dbHelper.getAllUsers())
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        "Error al actualizar usuario",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             }
                         }
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = "Insert User")
+                Text(
+                    text = if (editingUserId == null) {
+                        "Insert User"
+                    } else {
+                        "Update User"
+                    }
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -254,9 +300,55 @@ fun UserScreen(dbHelper: DatabasOpenHelper) {
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            LazyColumn {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
                 items(users) { user ->
-                    UserRow(user = user)
+                    UserRow(
+                        user = user,
+                        onEdit = {
+                            editingUserId = user["id"] as Int
+                            name = user["name"] as String
+                            lastname = user["lastname"] as String
+                            age = user["age"].toString()
+                            gender = user["gender"] as String
+                            phone = user["phone"] as String
+                            email = user["email"] as String
+                        },
+                        onDelete = {
+                            val deleted = dbHelper.deleteUser(user["id"] as Int)
+
+                            if (deleted) {
+                                Toast.makeText(
+                                    context,
+                                    "Usuario eliminado correctamente",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+
+                                users.clear()
+                                users.addAll(dbHelper.getAllUsers())
+
+                                if (editingUserId == user["id"] as Int) {
+                                    name = ""
+                                    lastname = ""
+                                    age = ""
+                                    gender = ""
+                                    phone = ""
+                                    email = ""
+                                    editingUserId = null
+                                }
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Error al eliminar usuario",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    )
+
                     Divider()
                 }
             }
@@ -265,18 +357,41 @@ fun UserScreen(dbHelper: DatabasOpenHelper) {
 }
 
 @Composable
-fun UserRow(user: Map<String, Any>) {
+fun UserRow(
+    user: Map<String, Any>,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(8.dp)
     ) {
-        Text(text = "ID: ${user["id"]}")
         Text(text = "Name: ${user["name"]}")
-        Text(text = "Lastname: ${user["lastname"]}")
+        Text(text = "Last Name: ${user["lastname"]}")
         Text(text = "Age: ${user["age"]}")
         Text(text = "Gender: ${user["gender"]}")
         Text(text = "Phone: ${user["phone"]}")
         Text(text = "Email: ${user["email"]}")
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row {
+            Button(
+                onClick = onEdit
+            ) {
+                Text(text = "Edit")
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Button(
+                onClick = onDelete
+            ) {
+                Text(text = "Delete")
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }
